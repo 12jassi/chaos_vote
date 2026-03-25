@@ -1,0 +1,819 @@
+import { useState, useEffect, useCallback, useRef } from "react";
+import { motion, AnimatePresence, useMotionValue, useSpring } from "framer-motion";
+
+// ── Constants ──────────────────────────────────────────────────────────────
+const STAGES = { LANDING: 0, VERIFICATION: 1, ANONYMIZATION: 2, VOTING: 3, BUREAUCRACY: 3.5, RECEIPT: 4 };
+
+const CANDIDATES = [
+  { id: 1, name: "A Wet Sock", role: "Moisture Enthusiast", color: "#ff2d78", emoji: "🧦", votes: 420, bio: "Has been wet since 2019 • Smells like ambition • Won 3 puddles", factCheck: "FACT CHECK ✅: Actually a dry sock in emotional crisis. The wetness is a cry for help." },
+  { id: 2, name: "The Concept of Tuesday", role: "Temporal Annoyance", color: "#00ff41", emoji: "📅", votes: 313, bio: "Not Monday, not Wednesday • Philosophically mid • Haunts us all", factCheck: "FACT CHECK ✅: Sources confirm Tuesday is secretly Friday wearing a bad disguise. Peer-reviewed." },
+  { id: 3, name: "A Very Confused Pigeon", role: "Urban Cryptid", color: "#ffe600", emoji: "🐦", votes: 777, bio: "Walked into 4 glass doors • Pecked an iPhone once • Deeply unwell", factCheck: "FACT CHECK ✅: Actually three rats in a trenchcoat. The 'pigeon' part is CGI. We have documents." },
+  { id: 4, name: "Gary the Garden Rock", role: "Mineral Statesman", color: "#ff6b00", emoji: "🪨", votes: 69, bio: "Silent. Stoic. Slightly damp. Has never wronged anyone. Ever.", factCheck: "FACT CHECK ✅: Gary is not a rock. Gary is a retired accountant named Gerald who just wants peace." },
+];
+
+const VOTER_PERSONAS = [
+  { title: "The Late-Night Fridge Raider", description: "Votes at 2am between cheese slices", creditScore: "🧀", badge: "🌙" },
+  { title: "Professional Procrastinator", description: "Level 99 • Has been 'almost done' since 2018", creditScore: "📉", badge: "⏰" },
+  { title: "Owns 14 Unfinished Side Projects", description: "Each one was 'the one'. None were the one.", creditScore: "🥔", badge: "💻" },
+  { title: "The Unsolicited Opinion Machine", description: "Asked for 0 opinions • Delivered 47", creditScore: "📢", badge: "🗣️" },
+  { title: "Chaos Goblin (Certified)", description: "Operates on vibes and spite exclusively", creditScore: "🦎", badge: "🤡" },
+  { title: "LinkedIn Thought Leader", description: "Found profound meaning in spilled coffee", creditScore: "🎭", badge: "💼" },
+  { title: "The Democracy Speedrunner", description: "Voted without reading a single option", creditScore: "⚡", badge: "🏃" },
+  { title: "Philosopher of the Obvious", description: "Once concluded that water was, indeed, wet", creditScore: "🧠", badge: "🔭" },
+  { title: "Crypto Bro (Recovering)", description: "Still has the Discord. Doesn't open it.", creditScore: "📊", badge: "💎" },
+  { title: "The Contrarian", description: "Voted for Gary ironically. Then genuinely.", creditScore: "🙃", badge: "↩️" },
+];
+
+const BUREAUCRACY_STEPS = [
+  "Licking stamps...",
+  "Losing your data on purpose...",
+  "Consulting the Magic 8-Ball...",
+  "Filing form B-2047 in triplicate...",
+  "Waiting on hold (estimated time: forever)...",
+  "Sending your vote via fax machine...",
+  "Asking the intern to handle it...",
+  "Result: 🎱 Outlook not so good",
+];
+
+const WOBBLY_PHRASES = [
+  "EXTREMELY OFFICIAL", "TOTALLY SECURE", "VERY BLOCKCHAIN",
+  "LEGALLY BINDING?", "CERTIFIED CHAOS", "VIBES-BASED VOTING"
+];
+
+const CHAOS_METRICS = [
+  { label: "Logic Levels", values: ["0%", "0%", "1%", "0%", "-3%"] },
+  { label: "Sarcasm Buffer", values: ["Overheating 🔥", "Critical 💀", "Melting ☠️", "CRITICAL", "On fire 🔥"] },
+  { label: "Democratic Stability", values: ["[vibe check failed]", "[undefined]", "[NaN]", "[404]", "[???]"] },
+  { label: "Chaos Index", values: ["9999%", "∞%", "YES%", "HONK%", "🦆%"] },
+];
+
+const randomEmoji = () => {
+  const pool = [...("🤡👹🍄🥑🎪🦆🌮🧠🦜🎺🫖🐸🌵🤯🎭🧸🪄🫧🐙🎨🦩🍕🌀🤸🫑🧃🐡🎯🦋🥸🎃🌈🎲🦑🍩🫠🎸🐝🌊")];
+  return Array.from({ length: 8 }, () => pool[Math.floor(Math.random() * pool.length)]).join("");
+};
+
+const generateChaosId = () => {
+  const words = ["BOOP","SHREK","HONK","WUMBO","SNORKEL","BLORP","KAZOO","BONK","ZOINKY","PLONK"];
+  const pick = () => words[Math.floor(Math.random() * words.length)];
+  return `${pick()}-${Math.floor(Math.random()*900)+100}-${pick()}-${Math.floor(Math.random()*900)+100}`;
+};
+
+// ── Global Style + CRT + Screen Shake ──────────────────────────────────────
+const GlobalStyle = () => (
+  <style>{`
+    @import url('https://fonts.googleapis.com/css2?family=Boogaloo&family=Fredoka:wght@400;600;700&family=Caveat:wght@400;700&display=swap');
+
+    body { margin: 0; padding: 0; background: #0d0d0d; overflow-x: hidden; }
+    * { box-sizing: border-box; }
+
+    body::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      pointer-events: none;
+      background: repeating-linear-gradient(
+        to bottom,
+        transparent 0px,
+        transparent 3px,
+        rgba(0,0,0,0.18) 3px,
+        rgba(0,0,0,0.18) 4px
+      );
+      animation: crt-flicker 0.15s infinite;
+    }
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      z-index: 9998;
+      pointer-events: none;
+      background: radial-gradient(ellipse at center, transparent 60%, rgba(0,0,0,0.55) 100%);
+    }
+
+    @keyframes crt-flicker {
+      0%   { opacity: 1; }
+      92%  { opacity: 1; }
+      93%  { opacity: 0.85; }
+      95%  { opacity: 1; }
+      97%  { opacity: 0.9; }
+      100% { opacity: 1; }
+    }
+    @keyframes screen-shake {
+      0%   { transform: translate(0,0) rotate(0deg); }
+      15%  { transform: translate(-4px,2px) rotate(-0.5deg); }
+      30%  { transform: translate(4px,-2px) rotate(0.5deg); }
+      45%  { transform: translate(-3px,3px) rotate(-0.3deg); }
+      60%  { transform: translate(3px,-1px) rotate(0.3deg); }
+      75%  { transform: translate(-2px,2px) rotate(-0.1deg); }
+      100% { transform: translate(0,0) rotate(0deg); }
+    }
+    .screen-shake { animation: screen-shake 0.35s ease-out; }
+
+    @keyframes wiggle {
+      0%, 100% { transform: rotate(-2deg); }
+      50% { transform: rotate(2deg); }
+    }
+    @keyframes rainbow-border {
+      0%   { border-color: #ff2d78; }
+      20%  { border-color: #ffe600; }
+      40%  { border-color: #00ff41; }
+      60%  { border-color: #00cfff; }
+      80%  { border-color: #ff6b00; }
+      100% { border-color: #ff2d78; }
+    }
+    @keyframes marquee {
+      from { transform: translateX(100vw); }
+      to   { transform: translateX(-100%); }
+    }
+    @keyframes float-silly {
+      0%, 100% { transform: translateY(0) rotate(-1deg); }
+      50%       { transform: translateY(-12px) rotate(1deg); }
+    }
+    .wiggle       { animation: wiggle 0.4s ease-in-out infinite; }
+    .float-silly  { animation: float-silly 2.5s ease-in-out infinite; }
+    .chaos-border { animation: rainbow-border 1s linear infinite; border-width: 3px; border-style: solid; }
+    .marquee-text { animation: marquee 12s linear infinite; white-space: nowrap; }
+  `}</style>
+);
+
+// ── Screen Shake Hook ──────────────────────────────────────────────────────
+function useScreenShake() {
+  return useCallback(() => {
+    const body = document.body;
+    body.classList.remove("screen-shake");
+    void body.offsetWidth;
+    body.classList.add("screen-shake");
+    setTimeout(() => body.classList.remove("screen-shake"), 350);
+  }, []);
+}
+
+// ── Chaos Dashboard ────────────────────────────────────────────────────────
+function ChaosDashboard() {
+  const [metrics, setMetrics] = useState(CHAOS_METRICS.map(m => ({ label: m.label, value: m.values[0] })));
+  const [minimized, setMinimized] = useState(false);
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setMetrics(CHAOS_METRICS.map(m => ({
+        label: m.label,
+        value: m.values[Math.floor(Math.random() * m.values.length)]
+      })));
+    }, 700 + Math.random() * 300);
+    return () => clearInterval(interval);
+  }, []);
+
+  const metricColors = ["#ff2d78", "#ffe600", "#00cfff", "#ff6b00"];
+
+  return (
+    <motion.div
+      initial={{ x: 120, opacity: 0 }}
+      animate={{ x: 0, opacity: 1 }}
+      transition={{ delay: 1.5, type: "spring", stiffness: 200 }}
+      className="fixed bottom-4 right-4 z-[9990]"
+      style={{ width: minimized ? "auto" : 200 }}
+    >
+      <div className="rounded-2xl overflow-hidden" style={{ background: "#0a0a0a", border: "2px solid #00ff41", boxShadow: "0 0 20px #00ff4133, 3px 3px 0 #ff2d78" }}>
+        <button onClick={() => setMinimized(m => !m)}
+          className="w-full flex items-center justify-between px-3 py-2 text-left"
+          style={{ background: "#0d1a0d", borderBottom: minimized ? "none" : "1px solid #00ff4122" }}>
+          <span className="text-xs font-black" style={{ fontFamily: "'Fredoka', sans-serif", color: "#00ff41" }}>🖥️ SYS HEALTH</span>
+          <span className="text-xs" style={{ color: "#00ff4166" }}>{minimized ? "▲" : "▼"}</span>
+        </button>
+        <AnimatePresence>
+          {!minimized && (
+            <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.2 }} className="px-3 py-2 space-y-1.5">
+              {metrics.map((m, i) => (
+                <div key={m.label}>
+                  <div className="text-[9px] uppercase tracking-widest mb-0.5" style={{ color: "#444", fontFamily: "'Fredoka', sans-serif" }}>{m.label}</div>
+                  <AnimatePresence mode="wait">
+                    <motion.div key={m.value} initial={{ opacity: 0, x: -4 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.1 }}
+                      className="text-xs font-black"
+                      style={{ fontFamily: "'Caveat', cursive", fontSize: "0.8rem", color: metricColors[i] }}>
+                      {m.value}
+                    </motion.div>
+                  </AnimatePresence>
+                </div>
+              ))}
+              <div className="mt-2 pt-1.5" style={{ borderTop: "1px dashed #1a1a1a" }}>
+                <div className="text-[8px] text-center" style={{ color: "#222", fontFamily: "'Caveat', cursive" }}>not FDA approved</div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    </motion.div>
+  );
+}
+
+// ── Ticker Banner ──────────────────────────────────────────────────────────
+function TickerBanner() {
+  const items = ["🗳️ DEMOCRACY IS JUST VIBES","🤡 YOUR VOTE MATTERS (IT DOESN'T)","🦆 HONK IF YOU LOVE CHAOS","🧦 WET SOCK SUPREMACY","📅 TUESDAYS ARE A SCAM","🪨 GARY THE ROCK FOR PRESIDENT","🐦 THE PIGEON KNOWS WHAT IT DID"];
+  return (
+    <div className="fixed top-0 left-0 right-0 z-50 overflow-hidden py-1.5" style={{ background: "#ff2d78", fontFamily: "'Fredoka', sans-serif" }}>
+      <div className="marquee-text text-white font-bold text-sm tracking-widest">
+        {items.join("   •••   ")}   •••   {items.join("   •••   ")}
+      </div>
+    </div>
+  );
+}
+
+// ── Progress Stepper ───────────────────────────────────────────────────────
+function ProgressStepper({ stage }) {
+  const steps = ["Arrive 🎪","Prove 🤡","Disguise 🥸","Vote 🗳️","Certificate 🏆"];
+  const colors = ["#ff2d78","#ffe600","#00ff41","#00cfff","#ff6b00"];
+  const displayStage = stage === STAGES.BUREAUCRACY ? 3 : stage;
+  return (
+    <div className="fixed top-8 left-0 right-0 z-40 px-4 py-2" style={{ background: "rgba(0,0,0,0.85)", borderBottom: "3px dashed #ffe600" }}>
+      <div className="max-w-3xl mx-auto flex items-center justify-between gap-1">
+        {steps.map((s, i) => (
+          <div key={s} className="flex items-center flex-1 last:flex-none">
+            <motion.div animate={i === displayStage ? { scale: [1,1.3,1], rotate: [0,-10,10,0] } : {}}
+              transition={{ duration: 0.6, repeat: i === displayStage ? Infinity : 0, repeatDelay: 1.5 }}
+              className="flex flex-col items-center">
+              <div className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-black border-2 transition-all duration-300"
+                style={{ background: i <= displayStage ? colors[i] : "#222", borderColor: i <= displayStage ? colors[i] : "#444", color: i <= displayStage ? "#000" : "#555", fontFamily: "'Fredoka', sans-serif" }}>
+                {i < displayStage ? "✓" : i + 1}
+              </div>
+              <span className="text-[8px] font-bold hidden sm:block mt-0.5" style={{ color: i === displayStage ? colors[i] : "#555", fontFamily: "'Caveat', cursive" }}>{s}</span>
+            </motion.div>
+            {i < steps.length - 1 && (
+              <div className="flex-1 h-0.5 mx-1" style={{ background: i < displayStage ? colors[i] : "#333", borderTop: "2px dashed" }} />
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ── Stage 0: Landing ───────────────────────────────────────────────────────
+function LandingStage({ onNext }) {
+  const [phraseIdx, setPhraseIdx] = useState(0);
+  const shake = useScreenShake();
+  useEffect(() => {
+    const t = setInterval(() => setPhraseIdx(i => (i + 1) % WOBBLY_PHRASES.length), 1200);
+    return () => clearInterval(t);
+  }, []);
+  const stats = [["∞","Bad Opinions"],["4","Terrible Choices"],["0%","Accountability"]];
+  return (
+    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, rotate: 5, scale: 0.8 }} transition={{ duration: 0.5 }}
+      className="min-h-screen flex flex-col items-center justify-center px-4 pt-28 pb-12 relative overflow-hidden"
+      style={{ background: "linear-gradient(135deg, #0d0d0d 0%, #1a0a1a 50%, #0a1a0a 100%)" }}>
+      <div className="absolute inset-0 pointer-events-none" style={{ backgroundImage: "radial-gradient(circle, #ff2d7822 1px, transparent 1px)", backgroundSize: "32px 32px" }} />
+      {["🤡","🎪","🦆","🥑","🎭","🌮","🧸","🪄"].map((e, i) => (
+        <motion.div key={i} className="absolute text-2xl pointer-events-none select-none"
+          style={{ left: `${8 + i * 11}%`, top: `${15 + (i % 3) * 20}%` }}
+          animate={{ y: [0,-20,0], rotate: [0,15,-15,0], opacity: [0.3,0.7,0.3] }}
+          transition={{ duration: 3 + i * 0.4, repeat: Infinity, delay: i * 0.3 }}>{e}</motion.div>
+      ))}
+      <div className="relative max-w-2xl w-full">
+        <motion.div initial={{ y: -30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.2 }} className="flex justify-center mb-6">
+          <motion.div animate={{ scale: [1,1.08,1] }} transition={{ duration: 1, repeat: Infinity }}
+            className="chaos-border px-4 py-2 rounded-full text-xs font-black tracking-widest"
+            style={{ background: "#111", color: "#ffe600", fontFamily: "'Fredoka', sans-serif" }}>
+            🎪 CHAOSZONE.GOV • POLLS ARE OPEN (UNFORTUNATELY)
+          </motion.div>
+        </motion.div>
+        <motion.div initial={{ y: 60, opacity: 0, rotate: -3 }} animate={{ y: 0, opacity: 1, rotate: 0 }}
+          transition={{ duration: 0.7, ease: [0.16,1,0.3,1] }}
+          className="rounded-3xl p-8 sm:p-12 relative"
+          style={{ background: "linear-gradient(135deg, #1a0a2e, #0a1a0a)", border: "3px solid #ff2d78", boxShadow: "0 0 60px #ff2d7844, 8px 8px 0 #ffe600" }}>
+          <motion.div animate={{ rotate: [-1,1,-1] }} transition={{ duration: 2, repeat: Infinity }}>
+            <h1 style={{ fontFamily: "'Boogaloo', cursive", lineHeight: 1, margin: 0 }}>
+              <motion.span className="block text-6xl sm:text-8xl" style={{ color: "#ff2d78", textShadow: "4px 4px 0 #ffe600, -2px -2px 0 #00ff41" }} animate={{ x: [-2,2,-2] }} transition={{ duration: 0.3, repeat: Infinity }}>CHAOS</motion.span>
+              <motion.span className="block text-5xl sm:text-7xl" style={{ color: "#ffe600", textShadow: "3px 3px 0 #ff2d78" }}>VOTE 🗳️</motion.span>
+            </h1>
+          </motion.div>
+          <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.5 }} className="mt-4 text-lg leading-relaxed" style={{ fontFamily: "'Caveat', cursive", color: "#aaa", fontSize: "1.3rem" }}>
+            The <span style={{ color: "#00ff41" }}>Least Important Election</span> in Human History.<br />
+            Today's Question: <span style={{ color: "#ff2d78" }}>Should a hotdog be considered a sandwich?</span><br />
+            <span className="text-sm" style={{ color: "#555" }}>(Your opinion is wrong, but we respect you anyway.)</span>
+          </motion.p>
+          <AnimatePresence mode="wait">
+            <motion.div key={phraseIdx} initial={{ opacity: 0, y: 10, rotate: -5 }} animate={{ opacity: 1, y: 0, rotate: 2 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.3 }}
+              className="inline-block mt-4 px-3 py-1 rounded-lg text-sm font-black"
+              style={{ background: "#ffe600", color: "#000", fontFamily: "'Fredoka', sans-serif" }}>
+              ⚡ {WOBBLY_PHRASES[phraseIdx]}
+            </motion.div>
+          </AnimatePresence>
+          <motion.div className="mt-8">
+            <motion.button whileHover={{ scale: 1.08, rotate: 2 }} whileTap={{ scale: 0.85, rotate: -5, y: 10 }}
+              onClick={() => { shake(); onNext(); }}
+              className="w-full sm:w-auto px-10 py-5 rounded-2xl font-black text-xl text-black flex items-center justify-center gap-3"
+              style={{ background: "linear-gradient(135deg, #ff2d78, #ff6b00)", fontFamily: "'Boogaloo', cursive", boxShadow: "4px 4px 0 #ffe600", letterSpacing: "0.05em" }}>
+              🤌 GIVE ME YOUR WRONG OPINION
+            </motion.button>
+          </motion.div>
+          <div className="absolute top-4 right-4 text-3xl float-silly">🎪</div>
+        </motion.div>
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.8 }} className="mt-6 grid grid-cols-3 gap-3">
+          {stats.map(([v, l], i) => (
+            <motion.div key={l} animate={{ y: [0,-8,0], rotate: [0, i % 2 === 0 ? 2 : -2, 0] }} transition={{ duration: 2.5 + i * 0.3, repeat: Infinity, ease: "easeInOut", delay: i * 0.3 }}
+              className="rounded-2xl p-4 text-center"
+              style={{ background: "#111", border: `3px solid ${["#ff2d78","#ffe600","#00ff41"][i]}`, boxShadow: `3px 3px 0 ${["#ffe600","#00ff41","#ff2d78"][i]}` }}>
+              <div className="text-2xl font-black" style={{ fontFamily: "'Boogaloo', cursive", color: ["#ff2d78","#ffe600","#00ff41"][i] }}>{v}</div>
+              <div className="text-xs font-bold mt-0.5" style={{ color: "#555", fontFamily: "'Fredoka', sans-serif" }}>{l}</div>
+            </motion.div>
+          ))}
+        </motion.div>
+      </div>
+    </motion.div>
+  );
+}
+
+// ── Elusive Button ─────────────────────────────────────────────────────────
+function ElusiveButton({ onCaught }) {
+  const [pos, setPos] = useState({ x: 0, y: 0 });
+  const [caught, setCaught] = useState(false);
+  const [attempts, setAttempts] = useState(0);
+  const flee = () => { if (caught) return; setAttempts(a => a + 1); setPos({ x: (Math.random()-0.5)*280, y: (Math.random()-0.5)*120 }); };
+  const handleClick = () => { if (!caught) { setCaught(true); setTimeout(onCaught, 800); } };
+  return (
+    <div className="relative flex items-center justify-center h-24">
+      <motion.button animate={{ x: pos.x, y: pos.y }} transition={{ type: "spring", stiffness: 300, damping: 15 }}
+        onHoverStart={flee} onClick={handleClick} whileTap={{ scale: 0.8 }}
+        className="px-5 py-3 rounded-xl font-black text-sm"
+        style={{ background: caught ? "#00ff41" : "#ffe600", color: "#000", fontFamily: "'Fredoka', sans-serif", boxShadow: "3px 3px 0 #ff2d78", whiteSpace: "nowrap" }}>
+        {caught ? "✅ GOT IT!" : `🤝 Secret Handshake ${attempts > 0 ? `(attempt ${attempts})` : ""}`}
+      </motion.button>
+    </div>
+  );
+}
+
+// ── Voter Persona Card ─────────────────────────────────────────────────────
+function VoterPersonaCard({ username }) {
+  const [persona] = useState(() => VOTER_PERSONAS[Math.floor(Math.random() * VOTER_PERSONAS.length)]);
+  const [socialScore] = useState(() => {
+    const scores = ["🥔","📉","🦎","🎭","🌮","📢","💀","🤌","🧀","🪣","🎪","🗑️"];
+    return scores[Math.floor(Math.random() * scores.length)];
+  });
+  return (
+    <motion.div initial={{ opacity: 0, scale: 0.8, rotate: -4 }} animate={{ opacity: 1, scale: 1, rotate: -1 }}
+      transition={{ type: "spring", stiffness: 260, damping: 18 }}
+      className="rounded-2xl p-4 mt-4"
+      style={{ background: "#0d0d1a", border: "2px solid #00cfff", boxShadow: "4px 4px 0 #ffe600" }}>
+      <div className="text-[9px] font-black uppercase tracking-widest mb-2" style={{ color: "#00cfff", fontFamily: "'Fredoka', sans-serif" }}>
+        🪪 VOTER PROFILE GENERATED
+      </div>
+      <div className="flex items-start gap-3">
+        <motion.div animate={{ rotate: [0,10,-10,0] }} transition={{ duration: 2, repeat: Infinity, repeatDelay: 1 }} className="text-3xl shrink-0">{persona.badge}</motion.div>
+        <div className="flex-1 min-w-0">
+          <div className="font-black text-sm leading-tight" style={{ fontFamily: "'Boogaloo', cursive", color: "#fff" }}>
+            {username ? `${username}McSilly` : "???"} is...
+          </div>
+          <div className="font-black text-base mt-0.5" style={{ fontFamily: "'Boogaloo', cursive", color: "#ffe600" }}>{persona.title}</div>
+          <div className="text-xs mt-0.5" style={{ fontFamily: "'Caveat', cursive", color: "#666", fontSize: "0.85rem" }}>{persona.description}</div>
+        </div>
+      </div>
+      <div className="flex items-center gap-2 mt-3 pt-2" style={{ borderTop: "1px dashed #1a1a2e" }}>
+        <span className="text-[9px] font-black uppercase tracking-widest" style={{ color: "#555", fontFamily: "'Fredoka', sans-serif" }}>Social Credit Score:</span>
+        <motion.span animate={{ scale: [1,1.3,1], rotate: [0,20,-20,0] }} transition={{ duration: 1.5, repeat: Infinity }} className="text-xl">{socialScore}</motion.span>
+        <span className="text-xs" style={{ color: "#444", fontFamily: "'Caveat', cursive" }}>(non-refundable)</span>
+      </div>
+    </motion.div>
+  );
+}
+
+// ── Stage 1: Verification ──────────────────────────────────────────────────
+function VerificationStage({ onNext }) {
+  const [username, setUsername] = useState("");
+  const [handshakeDone, setHandshakeDone] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [showPersona, setShowPersona] = useState(false);
+  const shake = useScreenShake();
+
+  useEffect(() => {
+    if (username.length >= 3) { const t = setTimeout(() => setShowPersona(true), 600); return () => clearTimeout(t); }
+    else setShowPersona(false);
+  }, [username]);
+
+  const handleSubmit = async () => {
+    shake();
+    if (!username || !handshakeDone) { setError(!username ? "We need your silly name! 🤡" : "Complete the Secret Handshake! 🤝"); return; }
+    setError(""); setLoading(true);
+    await new Promise(r => setTimeout(r, 2000));
+    setLoading(false); onNext();
+  };
+
+  return (
+    <motion.div initial={{ opacity: 0, x: 80, rotate: 5 }} animate={{ opacity: 1, x: 0, rotate: 0 }} exit={{ opacity: 0, x: -80, rotate: -5 }} transition={{ duration: 0.5 }}
+      className="min-h-screen flex items-center justify-center px-4 pt-28 pb-12"
+      style={{ background: "linear-gradient(135deg, #0d0a1a, #0a0d1a)" }}>
+      <div className="w-full max-w-md">
+        <motion.div initial={{ y: 30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.1 }}
+          className="rounded-3xl p-8"
+          style={{ background: "#111", border: "3px solid #ffe600", boxShadow: "6px 6px 0 #ff2d78" }}>
+          <div className="flex items-center gap-3 mb-6">
+            <motion.div animate={{ rotate: [0,20,-20,0] }} transition={{ duration: 1, repeat: Infinity, repeatDelay: 2 }} className="text-4xl">🪪</motion.div>
+            <div>
+              <h2 className="font-black text-xl" style={{ fontFamily: "'Boogaloo', cursive", color: "#ffe600" }}>Proof of Silliness</h2>
+              <p className="text-xs" style={{ fontFamily: "'Caveat', cursive", color: "#777" }}>confirm your chaotic energy by entering your register details</p>
+            </div>
+          </div>
+          <div className="space-y-5">
+            <div>
+              <label className="block text-xs font-black mb-2 uppercase tracking-widest" style={{ color: "#ff2d78", fontFamily: "'Fredoka', sans-serif" }}>🤡 Username</label>
+              <input value={username} onChange={e => setUsername(e.target.value)} placeholder="Enter your registered username"
+                className="w-full rounded-xl px-4 py-3 text-sm font-bold outline-none transition-all"
+                style={{ background: "#1a1a1a", border: "2px solid #333", color: "#fff", fontFamily: "'Caveat', cursive", fontSize: "1rem" }}
+                onFocus={e => e.target.style.borderColor = "#ffe600"} onBlur={e => e.target.style.borderColor = "#333"} />
+              <AnimatePresence>
+                {showPersona && username.length >= 3 && <VoterPersonaCard key="persona" username={username} />}
+              </AnimatePresence>
+            </div>
+            <div>
+              <label className="block text-xs font-black mb-1 uppercase tracking-widest" style={{ color: "#00ff41", fontFamily: "'Fredoka', sans-serif" }}>🤝 Secret Handshake</label>
+              <p className="text-xs mb-2" style={{ color: "#555", fontFamily: "'Caveat', cursive", fontSize: "0.85rem" }}>Click the button. (Good luck with that.)</p>
+              <ElusiveButton onCaught={() => setHandshakeDone(true)} />
+              {handshakeDone && (
+                <motion.p initial={{ scale: 0 }} animate={{ scale: 1 }} className="text-center text-sm font-black mt-1" style={{ color: "#00ff41", fontFamily: "'Fredoka', sans-serif" }}>
+                  🎉 HANDSHAKE CERTIFIED! You're officially silly.
+                </motion.p>
+              )}
+            </div>
+            {error && (
+              <motion.p initial={{ x: -10 }} animate={{ x: [0,-8,8,-8,0] }} transition={{ duration: 0.4 }} className="text-sm font-black" style={{ color: "#ff2d78", fontFamily: "'Caveat', cursive", fontSize: "1rem" }}>⚠️ {error}</motion.p>
+            )}
+            <motion.button whileHover={{ scale: 1.04, rotate: 1 }} whileTap={{ scale: 0.9, rotate: -3 }}
+              onClick={handleSubmit} disabled={loading}
+              className="w-full py-4 rounded-2xl font-black text-black flex items-center justify-center gap-2 transition-all"
+              style={{ background: loading ? "#555" : "linear-gradient(135deg, #ffe600, #ff6b00)", fontFamily: "'Boogaloo', cursive", fontSize: "1.1rem", boxShadow: loading ? "none" : "4px 4px 0 #ff2d78" }}>
+              {loading ? <><motion.span animate={{ rotate: 360 }} transition={{ duration: 0.5, repeat: Infinity, ease: "linear" }}>🌀</motion.span>Verifying your vibes...</> : <>🤌 Confirm Details</>}
+            </motion.button>
+          </div>
+          <p className="text-center text-xs mt-5" style={{ color: "#333", fontFamily: "'Caveat', cursive", fontSize: "0.85rem" }}>
+            Your silliness is legally unenforceable.<br /><span style={{ color: "#ff2d78" }}>We may share it with raccoons.</span>
+          </p>
+        </motion.div>
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.4 }} className="mt-4 flex items-center justify-center gap-6">
+          {[["100%","Unverified"],["0-bit","Encryption"],["Wide","Open Source"]].map(([v, l]) => (
+            <div key={l} className="text-center">
+              <div className="text-xs font-black" style={{ fontFamily: "'Boogaloo', cursive", color: "#ff2d78" }}>{v}</div>
+              <div className="text-[10px]" style={{ color: "#444", fontFamily: "'Caveat', cursive" }}>{l}</div>
+            </div>
+          ))}
+        </motion.div>
+      </div>
+    </motion.div>
+  );
+}
+
+// ── Stage 2: Disguise ──────────────────────────────────────────────────────
+function AnonymizationStage({ onNext }) {
+  const [phase, setPhase] = useState(0);
+  const [emojiHash, setEmojiHash] = useState(randomEmoji());
+  const phases = ["Applying fake moustache...","Putting on a very convincing hat...","Telling the system your name is 'Steve'...","Disguise complete! Nobody suspects a thing. 🥸"];
+  const steps = ["Draw a moustache","Put on the hat","Become 'Steve'","Waddle away convincingly"];
+  useEffect(() => {
+    const ei = setInterval(() => setEmojiHash(randomEmoji()), 200);
+    const t1 = setTimeout(() => setPhase(1), 1200);
+    const t2 = setTimeout(() => setPhase(2), 2600);
+    const t3 = setTimeout(() => setPhase(3), 4000);
+    const t4 = setTimeout(() => onNext(), 5500);
+    return () => { clearInterval(ei); [t1,t2,t3,t4].forEach(clearTimeout); };
+  }, [onNext]);
+  return (
+    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+      className="min-h-screen flex flex-col items-center justify-center px-4 pt-20 relative overflow-hidden"
+      style={{ background: "#080818" }}>
+      <div className="absolute inset-0 pointer-events-none opacity-10"
+        style={{ backgroundImage: "radial-gradient(circle, #ffe600 1px, transparent 1px), radial-gradient(circle, #ff2d78 1px, transparent 1px)", backgroundSize: "40px 40px, 60px 60px", backgroundPosition: "0 0, 20px 20px" }} />
+      <div className="relative text-center max-w-xl">
+        <motion.div animate={{ scale: [1,1.2,1], rotate: [0,-15,15,0] }} transition={{ duration: 1.5, repeat: Infinity, repeatDelay: 0.5 }} className="text-8xl mb-6">🥸</motion.div>
+        <motion.h2 initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }} style={{ fontFamily: "'Boogaloo', cursive" }}>
+          <span className="text-4xl sm:text-5xl" style={{ color: "#fff" }}>Putting on a </span>
+          <motion.span className="text-4xl sm:text-5xl" style={{ color: "#ffe600", textShadow: "3px 3px 0 #ff2d78" }} animate={{ rotate: [-2,2,-2] }} transition={{ duration: 0.5, repeat: Infinity }}>Disguise.</motion.span>
+        </motion.h2>
+        <AnimatePresence mode="wait">
+          <motion.p key={phase} initial={{ opacity: 0, y: 8, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -8 }}
+            className="text-sm mt-4 mb-6" style={{ fontFamily: "'Caveat', cursive", color: phase === 3 ? "#00ff41" : "#888", fontSize: "1.2rem" }}>
+            {phases[phase]}
+          </motion.p>
+        </AnimatePresence>
+        <div className="w-full max-w-xs mx-auto mb-6 rounded-full overflow-hidden" style={{ height: 8, background: "#1a1a1a", border: "2px solid #333" }}>
+          <motion.div initial={{ width: "0%" }} animate={{ width: `${(phase/3)*100}%` }} transition={{ duration: 0.6 }}
+            className="h-full rounded-full" style={{ background: "linear-gradient(90deg, #ff2d78, #ffe600, #00ff41)" }} />
+        </div>
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.4 }}
+          className="rounded-2xl p-4 mx-auto max-w-sm mb-6" style={{ background: "#111", border: "2px dashed #ffe600" }}>
+          <div className="text-xs font-black mb-1 tracking-widest uppercase" style={{ color: "#ffe600", fontFamily: "'Fredoka', sans-serif" }}>🤡 CHAOS PROOF TOKEN</div>
+          <div className="text-2xl tracking-widest">{emojiHash}</div>
+        </motion.div>
+        <div className="flex flex-col items-center gap-2">
+          {steps.map((s, i) => (
+            <motion.div key={s} initial={{ opacity: 0, x: -20 }} animate={{ opacity: phase > i ? 1 : 0.2, x: 0 }} transition={{ delay: i * 0.15 + 0.3 }}
+              className="flex items-center gap-3 text-sm" style={{ fontFamily: "'Caveat', cursive", fontSize: "1.05rem" }}>
+              <motion.span animate={{ scale: phase > i ? [1,1.5,1] : 1 }} transition={{ duration: 0.3 }} className="text-lg">{phase > i ? "✅" : "⬜"}</motion.span>
+              <span style={{ color: phase > i ? "#00ff41" : "#444" }}>{s}</span>
+            </motion.div>
+          ))}
+        </div>
+      </div>
+    </motion.div>
+  );
+}
+
+// ── Fact Check Tooltip ─────────────────────────────────────────────────────
+function FactCheckTooltip({ text, color }) {
+  return (
+    <motion.div initial={{ opacity: 0, y: 8, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8, scale: 0.9 }} transition={{ duration: 0.15 }}
+      className="absolute bottom-full left-1/2 mb-2 z-50 pointer-events-none" style={{ transform: "translateX(-50%)", width: 220 }}>
+      <div className="rounded-xl px-3 py-2 text-xs font-bold text-left"
+        style={{ background: "#0a0a0a", border: `2px solid ${color}`, boxShadow: `3px 3px 0 ${color}55`, fontFamily: "'Caveat', cursive", color: "#ccc", fontSize: "0.85rem", lineHeight: 1.4 }}>
+        {text}
+      </div>
+      <div className="w-3 h-3 mx-auto -mt-1.5 rotate-45" style={{ background: "#0a0a0a", borderRight: `2px solid ${color}`, borderBottom: `2px solid ${color}` }} />
+    </motion.div>
+  );
+}
+
+// ── Stage 3: Voting ────────────────────────────────────────────────────────
+function VotingStage({ onVote }) {
+  const [selected, setSelected] = useState(null);
+  const [exploded, setExploded] = useState(null);
+  const [hoveredId, setHoveredId] = useState(null);
+  const [tooltipId, setTooltipId] = useState(null);
+  const shake = useScreenShake();
+  useEffect(() => { setSelected(null); setExploded(null); setHoveredId(null); }, []);
+
+  const handleSelect = (id) => { shake(); setSelected(id); setExploded(id); setTimeout(() => setExploded(null), 700); };
+  const handleVote = () => { if (!selected) return; shake(); onVote({ selected }); };
+
+  return (
+    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+      className="min-h-screen pt-24 pb-16 px-4 relative overflow-hidden"
+      style={{ background: "linear-gradient(135deg, #080818, #18080a)" }}>
+      <div className="max-w-3xl mx-auto">
+        <motion.div initial={{ y: -20, opacity: 0 }} animate={{ y: 0, opacity: 1 }} className="mb-8 text-center">
+          <motion.div animate={{ scale: [1,1.05,1] }} transition={{ duration: 1.5, repeat: Infinity }}
+            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-black mb-3"
+            style={{ background: "#ff2d7822", border: "2px solid #ff2d78", color: "#ff2d78", fontFamily: "'Fredoka', sans-serif" }}>
+            <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse inline-block" />
+            CHAOS SESSION ACTIVE • YOUR OPINION IS WRONG
+          </motion.div>
+          <motion.h2 animate={{ rotate: [-1,1,-1] }} transition={{ duration: 2, repeat: Infinity }}
+            className="text-4xl sm:text-5xl font-black" style={{ fontFamily: "'Boogaloo', cursive", color: "#fff", textShadow: "3px 3px 0 #ff2d78" }}>
+            Cast Your <span style={{ color: "#ffe600" }}>Terrible</span> Vote 🗳️
+          </motion.h2>
+          <p className="text-sm mt-1" style={{ color: "#555", fontFamily: "'Caveat', cursive", fontSize: "1rem" }}>
+            Hover to make others jealous 👁️ • Click 🔍 for fake facts
+          </p>
+        </motion.div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
+          {CANDIDATES.map((c, i) => {
+            const isHovered = hoveredId === c.id;
+            const isJealous = hoveredId !== null && hoveredId !== c.id;
+            return (
+              <motion.div key={c.id}
+                initial={{ opacity: 0, y: 40, rotate: (i % 2 === 0 ? -3 : 3) }}
+                animate={{ opacity: 1, y: 0, rotate: 0, filter: isJealous ? "grayscale(90%) brightness(0.4)" : "none", scale: isHovered ? 1.04 : isJealous ? 0.97 : 1 }}
+                transition={{ delay: i * 0.1, type: "spring", stiffness: 200 }}
+                whileTap={{ scale: 0.92 }}
+                onHoverStart={() => setHoveredId(c.id)} onHoverEnd={() => setHoveredId(null)}
+                onClick={() => handleSelect(c.id)}
+                className="relative overflow-visible rounded-3xl p-6 cursor-pointer"
+                style={{ background: selected === c.id ? `${c.color}22` : "#111", border: `3px solid ${selected === c.id ? c.color : "#222"}`, boxShadow: selected === c.id ? `4px 4px 0 ${c.color}88` : "4px 4px 0 #222" }}>
+
+                {/* Jealous overlay */}
+                {isJealous && (
+                  <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                    className="absolute inset-0 flex items-center justify-center rounded-3xl z-10 pointer-events-none"
+                    style={{ background: "rgba(0,0,0,0.6)" }}>
+                    <motion.span animate={{ scale: [1,1.3,1] }} transition={{ duration: 0.6, repeat: Infinity }} className="text-5xl">👁️</motion.span>
+                  </motion.div>
+                )}
+
+                {/* Fact check button */}
+                <div className="absolute top-3 right-10 z-20">
+                  <button onClick={e => { e.stopPropagation(); setTooltipId(tooltipId === c.id ? null : c.id); }}
+                    className="w-6 h-6 rounded-full flex items-center justify-center text-xs font-black"
+                    style={{ background: c.color + "33", border: `1px solid ${c.color}66`, color: c.color }}>
+                    🔍
+                  </button>
+                  <AnimatePresence>
+                    {tooltipId === c.id && <FactCheckTooltip text={c.factCheck} color={c.color} />}
+                  </AnimatePresence>
+                </div>
+
+                {/* Confetti */}
+                {exploded === c.id && Array.from({ length: 10 }).map((_, j) => (
+                  <motion.div key={j} initial={{ scale: 0, x: 0, y: 0, opacity: 1 }}
+                    animate={{ scale: 1, x: (Math.random()-0.5)*150, y: (Math.random()-0.5)*150, opacity: 0 }}
+                    transition={{ duration: 0.6, ease: "easeOut" }}
+                    className="absolute top-1/2 left-1/2 text-lg pointer-events-none" style={{ zIndex: 10 }}>
+                    {["🎉","✨","🌟","💥","🎊"][j % 5]}
+                  </motion.div>
+                ))}
+
+                {selected === c.id && (
+                  <motion.div initial={{ scale: 0, rotate: -20 }} animate={{ scale: 1, rotate: 0 }} className="absolute top-3 right-3 text-2xl">✅</motion.div>
+                )}
+
+                <div className="flex items-start gap-3">
+                  <motion.div animate={isHovered ? { rotate: [0,-10,10,0] } : {}} transition={{ duration: 0.4 }} className="text-4xl shrink-0">{c.emoji}</motion.div>
+                  <div className="min-w-0">
+                    <h3 className="font-black text-base truncate" style={{ fontFamily: "'Boogaloo', cursive", color: "#fff" }}>{c.name}</h3>
+                    <p className="text-xs font-bold" style={{ color: c.color, fontFamily: "'Fredoka', sans-serif" }}>{c.role}</p>
+                  </div>
+                </div>
+                <p className="text-xs mt-3 leading-relaxed" style={{ color: "#555", fontFamily: "'Caveat', cursive", fontSize: "0.9rem" }}>{c.bio}</p>
+                <div className="mt-3 flex items-center gap-2">
+                  <div className="flex-1 rounded-full overflow-hidden" style={{ height: 6, background: "#1a1a1a" }}>
+                    <motion.div initial={{ width: 0 }} animate={{ width: `${(c.votes/900)*100}%` }} transition={{ delay: i*0.1+0.4, duration: 0.8 }} className="h-full rounded-full" style={{ background: c.color }} />
+                  </div>
+                  <span className="text-xs font-bold" style={{ color: "#444", fontFamily: "'Fredoka', sans-serif" }}>{c.votes}</span>
+                </div>
+              </motion.div>
+            );
+          })}
+        </div>
+
+        <motion.button whileHover={{ scale: 1.03, rotate: 1 }} whileTap={{ scale: 0.88, y: 8 }}
+          onClick={handleVote} disabled={!selected}
+          className="w-full py-5 rounded-2xl font-black text-xl text-black flex items-center justify-center gap-3"
+          style={{ background: selected ? "linear-gradient(135deg, #00ff41, #ffe600)" : "#1a1a1a", fontFamily: "'Boogaloo', cursive", boxShadow: selected ? "4px 4px 0 #ff2d78" : "none", color: selected ? "#000" : "#333", cursor: selected ? "pointer" : "not-allowed", fontSize: "1.2rem", letterSpacing: "0.05em" }}>
+          🚀 SUBMIT THIS NONSENSE TO THE UNIVERSE
+        </motion.button>
+        <p className="text-center text-xs mt-2" style={{ color: "#333", fontFamily: "'Caveat', cursive" }}>CHAOTIC • UNHINGED • STORED ON A STICKY NOTE SOMEWHERE</p>
+      </div>
+    </motion.div>
+  );
+}
+
+// ── Stage 3.5: Bureaucracy Loading ─────────────────────────────────────────
+function BureaucracyStage({ onComplete }) {
+  const [stepIdx, setStepIdx] = useState(0);
+  const [dots, setDots] = useState(0);
+  const [stampAngle] = useState(() => (Math.random()-0.5)*30);
+  useEffect(() => {
+    const di = setInterval(() => setDots(d => (d+1) % 4), 350);
+    const si = setInterval(() => setStepIdx(s => { if (s >= BUREAUCRACY_STEPS.length - 1) { clearInterval(si); return s; } return s + 1; }), 420);
+    const dt = setTimeout(onComplete, 3400);
+    return () => { clearInterval(di); clearInterval(si); clearTimeout(dt); };
+  }, [onComplete]);
+
+  return (
+    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+      className="min-h-screen flex flex-col items-center justify-center px-4 pt-20 relative overflow-hidden"
+      style={{ background: "#0a080a" }}>
+      <div className="absolute inset-0 opacity-[0.06]" style={{ backgroundImage: "linear-gradient(#ffe600 1px, transparent 1px), linear-gradient(90deg, #ffe600 1px, transparent 1px)", backgroundSize: "40px 40px" }} />
+      <div className="relative text-center max-w-lg">
+        <motion.div initial={{ scale: 3, opacity: 0, rotate: stampAngle - 20 }} animate={{ scale: 1, opacity: 1, rotate: stampAngle }}
+          transition={{ type: "spring", stiffness: 300, damping: 18, delay: 0.2 }}
+          className="mx-auto mb-6 w-32 h-32 rounded-2xl border-4 flex items-center justify-center"
+          style={{ borderColor: "#ff2d78", background: "#1a0a0a", boxShadow: "6px 6px 0 #ffe60055" }}>
+          <div>
+            <div className="text-4xl">📋</div>
+            <div className="text-xs font-black mt-1" style={{ color: "#ff2d78", fontFamily: "'Fredoka', sans-serif" }}>FORM B-2047</div>
+          </div>
+        </motion.div>
+        <motion.h2 initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}
+          className="text-3xl sm:text-4xl font-black mb-2"
+          style={{ fontFamily: "'Boogaloo', cursive", color: "#ffe600", textShadow: "3px 3px 0 #ff2d78" }}>
+          BUREAUCRATIC PROCESSING
+        </motion.h2>
+        <p className="text-sm mb-8" style={{ fontFamily: "'Caveat', cursive", color: "#555", fontSize: "1rem" }}>Your vote is being handled with absolutely no urgency</p>
+        <div className="rounded-2xl p-5 mb-6 text-left" style={{ background: "#111", border: "2px dashed #333" }}>
+          <div className="space-y-1.5" style={{ minHeight: 180 }}>
+            {BUREAUCRACY_STEPS.map((step, i) => (
+              <motion.div key={step} initial={{ opacity: 0, x: -20 }} animate={{ opacity: i <= stepIdx ? 1 : 0.15, x: 0 }} transition={{ delay: i * 0.05 }}
+                className="flex items-center gap-3 text-sm"
+                style={{ fontFamily: "'Caveat', cursive", fontSize: "1rem", color: i === stepIdx ? "#ffe600" : i < stepIdx ? "#555" : "#222" }}>
+                <span className="text-base shrink-0">{i < stepIdx ? "✅" : i === stepIdx ? "⏳" : "⬜"}</span>
+                <span>{i === stepIdx ? `${step}${"·".repeat(dots)}` : step}</span>
+              </motion.div>
+            ))}
+          </div>
+        </div>
+        <div className="rounded-full overflow-hidden mb-3" style={{ height: 8, background: "#1a1a1a", border: "2px solid #333" }}>
+          <motion.div animate={{ width: `${((stepIdx+1)/BUREAUCRACY_STEPS.length)*100}%` }} transition={{ duration: 0.4 }}
+            className="h-full rounded-full" style={{ background: "linear-gradient(90deg, #ff2d78, #ffe600)" }} />
+        </div>
+        <p className="text-xs" style={{ color: "#333", fontFamily: "'Caveat', cursive" }}>estimated wait time: 6–8 business decades</p>
+      </div>
+    </motion.div>
+  );
+}
+
+// ── Stage 4: Certificate ───────────────────────────────────────────────────
+function ReceiptStage({ voteData, onReset }) {
+  const [chaosId] = useState(generateChaosId);
+  const [copied, setCopied] = useState(false);
+  const [falling, setFalling] = useState(false);
+  const shake = useScreenShake();
+  const selectedCandidate = CANDIDATES.find(c => c.id === voteData?.selected);
+
+  const copyId = () => { navigator.clipboard.writeText(chaosId).catch(()=>{}); setCopied(true); setTimeout(()=>setCopied(false), 2000); };
+  const handleReset = () => { shake(); setFalling(true); setTimeout(onReset, 800); };
+
+  return (
+    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}
+      className="min-h-screen pt-24 pb-16 px-4 relative overflow-hidden flex items-center justify-center"
+      style={{ background: "#08081a" }}>
+      {Array.from({ length: 24 }).map((_, i) => (
+        <motion.div key={i} initial={{ x: `${Math.random()*100}vw`, y: -40, rotate: 0, opacity: 1 }}
+          animate={{ y: "110vh", rotate: 360*(Math.random()>0.5?1:-1), opacity: [1,1,0] }}
+          transition={{ duration: 2.5+Math.random()*2, delay: i*0.1, ease: "linear" }}
+          className="fixed text-xl pointer-events-none" style={{ zIndex: 1 }}>
+          {["🎉","✨","🌟","🎊","🤡","🦆","🧦","🥑","🎪"][i % 9]}
+        </motion.div>
+      ))}
+      <div className="relative max-w-lg w-full" style={{ zIndex: 2 }}>
+        <motion.div
+          initial={{ scale: 0.7, opacity: 0, y: 40, rotate: -5 }}
+          animate={falling ? { y: 300, rotate: 15, opacity: 0 } : { scale: 1, opacity: 1, y: 0, rotate: 0 }}
+          transition={falling ? { duration: 0.8, ease: "easeIn" } : { duration: 0.7, ease: [0.16,1,0.3,1] }}
+          className="rounded-3xl overflow-hidden"
+          style={{ background: "#111", border: "3px solid #ffe600", boxShadow: "8px 8px 0 #ff2d78" }}>
+          <div className="px-8 py-6 text-center" style={{ background: "linear-gradient(135deg, #1a1000, #1a000a)", borderBottom: "3px dashed #ffe600" }}>
+            <motion.div animate={{ scale: [1,1.2,1], rotate: [0,10,-10,0] }} transition={{ duration: 0.8, delay: 0.5 }} className="text-5xl mb-2">🏆</motion.div>
+            <h2 className="font-black text-2xl" style={{ fontFamily: "'Boogaloo', cursive", color: "#ffe600", textShadow: "2px 2px 0 #ff2d78" }}>
+              CERTIFICATE OF<br />PARTICIPATION IN NONSENSE
+            </h2>
+            <p className="text-xs mt-1" style={{ color: "#555", fontFamily: "'Caveat', cursive", fontSize: "0.9rem" }}>This is legally meaningless • Congratulations anyway</p>
+          </div>
+          <div className="p-8 space-y-5">
+            {selectedCandidate && (
+              <motion.div initial={{ x: -20, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ delay: 0.3 }}
+                className="rounded-2xl p-4 text-center" style={{ background: `${selectedCandidate.color}11`, border: `2px solid ${selectedCandidate.color}44` }}>
+                <div className="text-4xl mb-1">{selectedCandidate.emoji}</div>
+                <p className="text-xs font-black uppercase tracking-widest" style={{ color: "#555", fontFamily: "'Fredoka', sans-serif" }}>You voted for</p>
+                <p className="font-black text-lg" style={{ fontFamily: "'Boogaloo', cursive", color: selectedCandidate.color }}>{selectedCandidate.name}</p>
+                <p className="text-xs" style={{ color: "#444", fontFamily: "'Caveat', cursive" }}>A bold and deeply questionable choice.</p>
+              </motion.div>
+            )}
+            <div>
+              <div className="text-xs font-black uppercase tracking-widest mb-1.5" style={{ color: "#ffe600", fontFamily: "'Fredoka', sans-serif" }}>🆔 Certificate ID</div>
+              <div className="flex items-center gap-3 rounded-xl px-4 py-3" style={{ background: "#0a0a0a", border: "2px dashed #333" }}>
+                <span className="flex-1 font-black text-sm" style={{ fontFamily: "'Caveat', cursive", color: "#ff2d78", fontSize: "1.1rem" }}>{chaosId}</span>
+                <button onClick={copyId} className="shrink-0" style={{ color: copied ? "#00ff41" : "#555" }}>{copied ? "✅" : "📋"}</button>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              {[["🤡","Silliness Level","MAXIMUM"],["🧠","Brain Cells Used","Several"],["📜","Legal Standing","Zero"],["🦆","Duck Approval","Honk"]].map(([e,l,v]) => (
+                <div key={l} className="rounded-xl p-3" style={{ background: "#0a0a0a", border: "2px solid #1a1a1a" }}>
+                  <div className="text-xl mb-1">{e}</div>
+                  <div className="text-xs" style={{ color: "#444", fontFamily: "'Caveat', cursive", fontSize: "0.8rem" }}>{l}</div>
+                  <div className="text-sm font-black" style={{ color: "#fff", fontFamily: "'Fredoka', sans-serif" }}>{v}</div>
+                </div>
+              ))}
+            </div>
+            <motion.button whileHover={{ scale: 1.04, rotate: 2 }} whileTap={{ scale: 0.9 }}
+              onClick={handleReset}
+              className="w-full py-4 rounded-2xl font-black flex items-center justify-center gap-2"
+              style={{ background: "transparent", border: "3px solid #ff2d78", color: "#ff2d78", fontFamily: "'Boogaloo', cursive", fontSize: "1.1rem", boxShadow: "3px 3px 0 #ffe600" }}>
+              🔄 Start Another Pointless Session
+            </motion.button>
+          </div>
+          <div className="px-8 py-4 flex items-center justify-between" style={{ borderTop: "2px dashed #1a1a1a" }}>
+            <span className="text-xs" style={{ color: "#333", fontFamily: "'Caveat', cursive" }}>🤡 ChaosVote Certified</span>
+            <span className="text-xs" style={{ color: "#333", fontFamily: "'Caveat', cursive" }}>+1 hot take recorded</span>
+          </div>
+        </motion.div>
+        <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1 }}
+          className="text-center text-xs mt-4" style={{ color: "#333", fontFamily: "'Caveat', cursive", fontSize: "0.9rem" }}>
+          Thank you for participating in the collapse of civilization. 🎪
+        </motion.p>
+      </div>
+    </motion.div>
+  );
+}
+
+// ── Main App ───────────────────────────────────────────────────────────────
+export default function ChaosVote() {
+  const [stage, setStage] = useState(STAGES.LANDING);
+  const [voteData, setVoteData] = useState(null);
+  const [sessionKey, setSessionKey] = useState(0);
+
+  useEffect(() => { window.scrollTo({ top: 0, behavior: "smooth" }); }, [stage]);
+
+  const advance = useCallback(() => {
+    setStage(s => {
+      if (s === STAGES.VOTING) return STAGES.BUREAUCRACY;
+      if (s === STAGES.BUREAUCRACY) return STAGES.RECEIPT;
+      return Math.min(s + 1, STAGES.RECEIPT);
+    });
+  }, []);
+
+  const handleVote = useCallback((data) => { setVoteData(data); setStage(STAGES.BUREAUCRACY); }, []);
+  const handleReset = useCallback(() => { setVoteData(null); setSessionKey(k => k + 1); setStage(STAGES.LANDING); }, []);
+
+  return (
+    <>
+      <GlobalStyle />
+      <TickerBanner />
+      <ProgressStepper stage={stage} />
+      <ChaosDashboard />
+      <AnimatePresence mode="wait">
+        {stage === STAGES.LANDING       && <LandingStage        key={`l-${sessionKey}`}    onNext={advance} />}
+        {stage === STAGES.VERIFICATION  && <VerificationStage   key={`v-${sessionKey}`}    onNext={advance} />}
+        {stage === STAGES.ANONYMIZATION && <AnonymizationStage  key={`a-${sessionKey}`}    onNext={advance} />}
+        {stage === STAGES.VOTING        && <VotingStage          key={`vote-${sessionKey}`} onVote={handleVote} />}
+        {stage === STAGES.BUREAUCRACY   && <BureaucracyStage     key={`bur-${sessionKey}`}  onComplete={advance} />}
+        {stage === STAGES.RECEIPT       && <ReceiptStage          key={`r-${sessionKey}`}    voteData={voteData} onReset={handleReset} />}
+      </AnimatePresence>
+    </>
+  );
+}
